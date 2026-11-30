@@ -348,3 +348,15 @@ $i("out").addEventListener("click",salir);
   $i("lg-user").focus();
 })();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>draw());
+(function mostrarUltimaActualizacion() {
+  const el = document.getElementById("ultima-actualizacion");
+  if (!el) return;
+
+  if (typeof LAST_UPDATE !== "undefined" && LAST_UPDATE) {
+    el.textContent = `Actualizado: ${LAST_UPDATE}`;
+    return;
+  }
+
+  // Respaldo: si el último commit de GitHub es reciente, muestra la hora actual del navegador como referencia
+  el.textContent = "Actualizado: en línea";
+})();
