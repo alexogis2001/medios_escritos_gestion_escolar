@@ -22,7 +22,7 @@ def _buscar_csv(ruta, clave):
     return candidatos[0] if candidatos else ruta
 
 
-VENTA_VACIA = ("", "vacio", "vacío", "no", "0", "false", "n/a", "#n/a", "sin dato", "sin datos")
+VENTA_VACIA = ("", "vacio", "vacío", "no", "no encontrado", "0", "false", "n/a", "#n/a", "sin dato", "sin datos")
 
 
 def limpiar(val, default=""):
