@@ -2,6 +2,7 @@ from pathlib import Path
 import json
 import re
 import pandas as pd
+from datetime import datetime, timedelta, timezone
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 ASSETS_DIR = BASE_DIR / "assets"
@@ -191,7 +192,22 @@ def procesar_atom(csv_path=CSV_ATOM, assets_dir=ASSETS_DIR):
 
     return rows_atom
 
-
+def _inyectar_last_update(assets_dir):
+    ruta_data_js = Path(assets_dir) / "data.js"
+    if not ruta_data_js.exists():
+        return
+    tz_mx = timezone(timedelta(hours=-6))
+    marca_tiempo = datetime.now(tz_mx).strftime("%d/%m/%Y %H:%M:%S")
+    contenido = ruta_data_js.read_text(encoding="utf-8")
+    contenido_sin_previo = contenido.split(";const LAST_UPDATE=")[0]
+    actualizado = (
+        contenido_sin_previo
+        + ";const LAST_UPDATE="
+        + json.dumps(marca_tiempo, ensure_ascii=False)
+        + ";"
+    )
+    ruta_data_js.write_text(actualizado, encoding="utf-8")
+    
 def main():
     rows_calixta = procesar_calixta()
     rows_atom = procesar_atom()
