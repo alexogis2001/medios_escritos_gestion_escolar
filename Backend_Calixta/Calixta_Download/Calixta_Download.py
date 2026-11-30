@@ -440,6 +440,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-```[cite: 2]
-
-Una vez que guardes este archivo, sigue con el **Paso 2** (agregar `CALIXTA_USER` y `CALIXTA_PASS` en Secrets) y el **Paso 3** (crear `.github/workflows/calixta_cada_10_min.yml`). Si al probarlo en **Actions** te sale algún error, avísame y lo revisamos.
