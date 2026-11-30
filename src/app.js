@@ -13,7 +13,7 @@ const ex={s:new Set(),a:new Set(),c:new Set(),e:new Set(),d:new Set(),r:new Set(
 const closed=new Set();let sortMode="alpha",allOpen=true;
 const cmp=(a,b)=>String(a).localeCompare(String(b),"es",{numeric:true});
 const opts=k=>{let rows=R;if(k==="a")rows=R.filter(r=>!ex.s.has(r[0]));return [...new Set(rows.map(r=>r[F[k].i]))].sort(cmp)};
-const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&","<":"<",">":">",'"':"""}[c]));
 const openSet=new Set();
 function bar(){
   const el=document.getElementById("bar");
@@ -102,6 +102,15 @@ function an(L){
   const rs=cnt(L,r=>r[12]).map(x=>x[0]),ss=[...new Set(L.map(r=>r[0]))].sort(cmp),m={};
   for(const r of L){const k=r[12]+"|"+r[0];m[k]=(m[k]||0)+1}const mx=Math.max(1,...Object.values(m));
   document.getElementById("tpv").innerHTML=`<table class="hm"><thead><tr><th>Resultado</th>${ss.map(x=>`<th class="n">${esc(sh(x))}</th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${rs.map(a=>`<tr><td style="text-align:left">${esc(a)}</td>${ss.map(x=>{const v=m[a+"|"+x]||0;return `<td style="background:color-mix(in srgb,var(--c1) ${Math.round(v/mx*55)}%,transparent)">${v||""}</td>`}).join("")}<td><b>${L.filter(r=>r[12]===a).length}</b></td></tr>`).join("")}</tbody></table>`;
+}
+function mostrarUltimaActualizacion(){
+  const el=document.getElementById("ultima-actualizacion");
+  if(!el)return;
+  if(typeof LAST_UPDATE!=="undefined"&&LAST_UPDATE){
+    el.textContent=`Actualizado: ${LAST_UPDATE}`;
+    return;
+  }
+  el.textContent="Actualizado: en línea";
 }
 function show(){
   if(!SESION)return;
@@ -214,6 +223,7 @@ function draw(){
   if(!SESION)return;
   const rs=rows();LAST=rs;
   document.getElementById("sub").textContent=`${rs.length} de ${R.length} chats · 1 al ${Math.max(...R.map(r=>+r[4]))} de noviembre · toca un supervisor para contraer sus agentes`;
+  mostrarUltimaActualizacion();
   for(const p of P)document.getElementById(p.id).innerHTML=panel(p,rs);document.getElementById("p3").hidden=ds==="atom";
   lim=100;detail(rs);if(tab==='captura')charts1(rs);else an(rs);
 }
@@ -348,15 +358,4 @@ $i("out").addEventListener("click",salir);
   $i("lg-user").focus();
 })();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>draw());
-(function mostrarUltimaActualizacion() {
-  const el = document.getElementById("ultima-actualizacion");
-  if (!el) return;
-
-  if (typeof LAST_UPDATE !== "undefined" && LAST_UPDATE) {
-    el.textContent = `Actualizado: ${LAST_UPDATE}`;
-    return;
-  }
-
-  // Respaldo: si el último commit de GitHub es reciente, muestra la hora actual del navegador como referencia
-  el.textContent = "Actualizado: en línea";
-})();
+mostrarUltimaActualizacion();
