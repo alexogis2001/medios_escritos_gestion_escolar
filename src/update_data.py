@@ -223,6 +223,7 @@ def _inyectar_last_update(assets_dir):
 def main():
     rows_calixta = procesar_calixta()
     rows_atom = procesar_atom()
+    _inyectar_last_update(ASSETS_DIR)
     print(f"Listo: {len(rows_calixta)} chats de Calixta y {len(rows_atom)} chats de Atom generados.")
 
 

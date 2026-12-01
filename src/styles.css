@@ -171,3 +171,7 @@ tr.t td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0;backgrou
 .pwc .lg-btn{height:44px;padding:0 22px;font-size:14px}
 .pwc .err{margin:12px 0 0}
 @media (prefers-reduced-motion:reduce){.pwc.shake{animation:none}}
+
+.upd{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;opacity:.95!important;margin-top:10px!important;padding:4px 12px 4px 10px;border-radius:999px;background:rgba(255,255,255,.14)}
+.upd::before{content:"";width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
+.upd.old::before{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.25)}

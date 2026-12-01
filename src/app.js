@@ -366,15 +366,18 @@ $i("out").addEventListener("click",salir);
   $i("lg-user").focus();
 })();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",()=>draw());
+/* Última actualización: LAST_UPDATE lo escribe update_data.py (hora de CDMX, dd/mm/aaaa hh:mm:ss) */
 (function mostrarUltimaActualizacion() {
   const el = document.getElementById("ultima-actualizacion");
   if (!el) return;
-
-  if (typeof LAST_UPDATE !== "undefined" && LAST_UPDATE) {
-    el.textContent = `Actualizado: ${LAST_UPDATE}`;
-    return;
-  }
-
-  // Respaldo: si el último commit de GitHub es reciente, muestra la hora actual del navegador como referencia
-  el.textContent = "Actualizado: en línea";
+  const m = typeof LAST_UPDATE !== "undefined" && /(\d+)\/(\d+)\/(\d+) (\d+):(\d+):(\d+)/.exec(LAST_UPDATE);
+  if (!m) { el.textContent = "Actualización: pendiente de la próxima corrida"; return; }
+  const t = Date.UTC(+m[3], +m[2] - 1, +m[1], +m[4] + 6, +m[5], +m[6]); // CDMX = UTC-6
+  const pintar = () => {
+    const min = Math.max(0, Math.round((Date.now() - t) / 60000));
+    const hace = min < 1 ? "justo ahora" : min < 60 ? `hace ${min} min` : min < 1440 ? `hace ${Math.floor(min / 60)} h` : `hace ${Math.floor(min / 1440)} d`;
+    el.textContent = `Última actualización: ${m[1].padStart(2, "0")}/${m[2].padStart(2, "0")}/${m[3]} ${m[4].padStart(2, "0")}:${m[5]} h (CDMX) · ${hace}`;
+    el.classList.toggle("old", min > 90);
+  };
+  pintar(); setInterval(pintar, 30000);
 })();
