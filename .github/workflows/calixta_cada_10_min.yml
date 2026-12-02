@@ -1,8 +1,8 @@
-name: Calixta y Update Data cada 20 min
+name: Calixta y Update Data cada hora
 
 on:
   schedule:
-    - cron: "*/20 * * * *" # Cada 20 minutos
+    - cron: "0 * * * *" # Cada hora en el minuto 0
   workflow_dispatch: # Botón para probarlo a mano (opcional)
 
 permissions:
@@ -48,7 +48,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
           if ! git diff --staged --quiet; then
-            git commit -m "chore: actualización automática cada 20 min"
+            git commit -m "chore: actualización automática cada hora"
             git pull --rebase origin "${GITHUB_REF_NAME}"
             git push
             echo "changed=true" >> "$GITHUB_OUTPUT"
