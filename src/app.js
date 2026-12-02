@@ -3,13 +3,16 @@ let SESION=null,ANALISIS_OK=false,PENDIENTE=null;
 // sup puede ser un supervisor (texto), una lista (coordinadoras) o null (ve todo).
 const vePor=s=>!SESION||!SESION.sup||(Array.isArray(SESION.sup)?SESION.sup.includes(s):SESION.sup===s);
 const scoped=d=>(DS[d]||[]).filter(r=>vePor(r[0]));
-const datasetsPermitidos=()=>["calixta","atom"].filter(d=>scoped(d).length>0);
+// Una matriz está permitida si el usuario tiene chats en el mes actual o en el histórico del año.
+const enHistorico=d=>typeof HIST_SUPS!=="undefined"&&(HIST_SUPS[d]||[]).some(vePor);
+const datasetsPermitidos=()=>["calixta","atom"].filter(d=>scoped(d).length>0||enHistorico(d));
 let R=[],ds="calixta",HM=true;
-const F={s:{n:"Supervisor",i:0},a:{n:"Agente",i:1},c:{n:"Canal",i:2},e:{n:"Estatus",i:3},d:{n:"Día",i:4},r:{n:"Área",i:5}};
+const F={s:{n:"Supervisor",i:0},a:{n:"Agente",i:1},c:{n:"Canal",i:2},e:{n:"Estatus",i:3},d:{n:"Día",i:4},r:{n:"Área",i:5},m:{n:"Mes",i:22}};
+const FKS=()=>tab==="historico"?Object.keys(F):Object.keys(F).filter(k=>k!=="m");
 const P=[{id:"p1",t:"Sin tipificación",sub:"Resultado vacío",sa:"Tipificación: Sistema o No tipificado",h:"Conteo de Resultado",ha:"Conteo de Tipificación",k:6},
 {id:"p2",t:"Sin matrícula",sub:"ID Externo vacío",sa:"Matrícula vacía",h:"Conteo de ID Externo",ha:"Conteo de matrícula",k:7},
 {id:"p3",t:"Sin etiquetas",sub:"Etiquetas vacías",h:"Conteo de Etiquetas",k:8}];
-const ex={s:new Set(),a:new Set(),c:new Set(),e:new Set(),d:new Set(),r:new Set()};
+const ex={s:new Set(),a:new Set(),c:new Set(),e:new Set(),d:new Set(),r:new Set(),m:new Set()};
 const closed=new Set();let sortMode="alpha",allOpen=true;
 const cmp=(a,b)=>String(a).localeCompare(String(b),"es",{numeric:true});
 const opts=k=>{let rows=R;if(k==="a")rows=R.filter(r=>!ex.s.has(r[0]));return [...new Set(rows.map(r=>r[F[k].i]))].sort(cmp)};
@@ -18,14 +21,14 @@ const openSet=new Set();
 function bar(){
   const el=document.getElementById("bar");
   let h="";
-  for(const k of Object.keys(F)){
+  for(const k of FKS()){
     const o=opts(k),n=o.filter(x=>!ex[k].has(x)).length,on=n<o.length;
     h+=`<details class="f${on?" on":""}" data-k="${k}"${openSet.has(k)?" open":""}><summary>${F[k].n}: ${n===o.length?"todos":n+" de "+o.length}</summary><div class="pop"><div class="ctl"><button data-all="${k}">Todos</button><button data-none="${k}">Ninguno</button></div>${o.map(x=>`<label><input type="checkbox" data-k="${k}" value="${esc(x)}"${ex[k].has(x)?"":" checked"}>${esc(x)}</label>`).join("")}</div></details>`;
   }
   h+=`<span class="sp"></span><button class="btn o" id="srt">Orden: ${sortMode==="alpha"?"A–Z":"mayor a menor"}</button><button class="btn o" id="tg">${allOpen?"Contraer":"Expandir"} todo</button><button class="btn o" id="rs">Restablecer</button>`;
   el.innerHTML=h;
 }
-function rows(){return R.filter(r=>!ex.s.has(r[0])&&!ex.a.has(r[1])&&!ex.c.has(r[2])&&!ex.e.has(r[3])&&!ex.d.has(String(r[4]))&&!ex.r.has(r[5]))}
+function rows(){return R.filter(r=>!ex.s.has(r[0])&&!ex.a.has(r[1])&&!ex.c.has(r[2])&&!ex.e.has(r[3])&&!ex.d.has(String(r[4]))&&!ex.r.has(r[5])&&!ex.m.has(String(r[22])))}
 function panel(p,rs){
   const g=new Map();let tot=0;
   for(const r of rs)if(r[p.k]){tot++;if(!g.has(r[0]))g.set(r[0],new Map());const m=g.get(r[0]);m.set(r[1],(m.get(r[1])||0)+1)}
@@ -71,7 +74,75 @@ const fmt=s=>!s?"–":(s>=3600?Math.floor(s/3600)+":":"")+String(Math.floor(s%36
 const med=a=>{a=a.filter(x=>x>0).sort((x,y)=>x-y);return a.length?a[a.length>>1]:0};
 function stats(L){const n=L.length,av=k=>n?L.reduce((s,r)=>s+r[k],0)/n:0,sm=k=>L.reduce((s,r)=>s+r[k],0);
   return{n,cer:L.filter(r=>r[3]==="Cerrado").length,ven:sm(14),t:sm(6),m:sm(7),l:sm(8),mc:av(16),ma:av(17),pr:med(L.map(r=>r[18])),ta:med(L.map(r=>r[19]))}}
-const SS={tsup:[1,-1],tag:[1,-1]};
+const DOW=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"];
+const nf=n=>Number(n).toLocaleString("es-MX");
+const pc=(x,n)=>n?+(x/n*100).toFixed(1):0;
+const diaTxt=iso=>{const [y,m,d]=iso.split("-");return +d+" de "+MESES[+m-1].toLowerCase()+" de "+y};
+/* "Resumen del año" del Histórico: indicadores y gráficas con los filtros actuales. */
+function anualHist(L){
+  const $=i=>document.getElementById(i);
+  const ms=[...new Set(L.map(r=>r[22]))].sort(cmp),mi=new Map(ms.map((m,i)=>[m,i])),M=ms.map(()=>[]);
+  for(const r of L)M[mi.get(r[22])].push(r);
+  const st=M.map(stats),lab=ms.map(m=>m.slice(3)),S=stats(L),n=S.n,AT=ds==="atom";
+  // Por día (toda la línea de tiempo del año)
+  const dm=new Map();for(const r of L){if(!r[23])continue;const e=dm.get(r[23])||[0,0];e[0]++;if(r[14])e[1]++;dm.set(r[23],e)}
+  const keys=[...dm.keys()].sort(),dias=[];
+  if(keys.length){const a=keys[0].split("-").map(Number),b=keys[keys.length-1].split("-").map(Number);
+    for(let t=new Date(a[0],a[1]-1,a[2]),fin=new Date(b[0],b[1]-1,b[2]);t<=fin;t.setDate(t.getDate()+1)){
+      const k=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");dias.push([k,...(dm.get(k)||[0,0])])}}
+  const ma=dias.map((_,i)=>{const w=dias.slice(Math.max(0,i-6),i+1);return +(w.reduce((s,x)=>s+x[1],0)/w.length).toFixed(1)});
+  // Indicadores
+  const mx=st.reduce((b,x,i)=>x.n>st[b].n?i:b,0);
+  const cv=st.map((x,i)=>[i,x.n>=50?x.ven/x.n:-1]),bv=cv.reduce((b,x)=>x[1]>b[1]?x:b,[0,-1]);
+  const dtop=dias.reduce((b,x)=>x[1]>b[1]?x:b,["",-1]);
+  const vs=st.length>1?(st[st.length-1].n-st[st.length-2].n)/(st[st.length-2].n||1)*100:null;
+  const K=[[nf(n),"Chats en el año"],[nf(S.ven)+" · "+pc(S.ven,n)+"%","Con venta (conversión)"],
+    [nf(Math.round(n/(ms.length||1))),"Promedio de chats por mes"],
+    [ms.length?nf(st[mx].n)+" · "+lab[mx]:"–","Mes con más chats"],
+    [bv[1]>=0?(bv[1]*100).toFixed(1)+"% · "+lab[bv[0]]:"–","Mejor % de venta (mes)"],
+    [vs===null?"–":`<span class="${vs>=0?"up":"dn"}">${vs>=0?"▲":"▼"} ${Math.abs(vs).toFixed(1)}%</span>`,ms.length>1?"Chats "+lab[lab.length-1]+" vs "+lab[lab.length-2]:"Variación mensual"],
+    [dtop[1]>0?nf(dtop[1])+" · "+diaTxt(dtop[0]).replace(/ de \d{4}$/,""):"–","Día con más chats"],
+    [nf(new Set(L.map(r=>r[1])).size),"Agentes con chats"],[fmt(S.pr),"1.ª respuesta (mediana)"]];
+  $("hkp").innerHTML=K.map(k=>`<div><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
+  // Gráfica general de todas las interacciones del año
+  const ab=k=>{const [,m,d]=k.split("-");return +d+" "+MES_ABR[+m-1].toLowerCase()};
+  mk("y1","line",dias.map(x=>ab(x[0])),[
+    {label:"Chats por día",data:dias.map(x=>x[1]),borderColor:PAL[0],backgroundColor:PAL[0]+"26",fill:true,pointRadius:0,borderWidth:1.5,tension:.2},
+    {label:"Promedio móvil 7 días",data:ma,borderColor:PAL[2],backgroundColor:PAL[2],pointRadius:0,borderWidth:3,tension:.35},
+    {label:"Con venta",data:dias.map(x=>x[2]),borderColor:PAL[1],backgroundColor:PAL[1],pointRadius:0,borderWidth:1.5,tension:.2}],
+    {interaction:{mode:"index",intersect:false},scales:{x:{ticks:{maxTicksLimit:16,maxRotation:0}},y:{beginAtZero:true}}});
+  // Chats y % de venta por mes
+  mk("y2","bar",lab,[{type:"bar",label:"Chats",data:st.map(x=>x.n),backgroundColor:PAL[0],yAxisID:"y"},
+    {type:"line",label:"% con venta",data:st.map(x=>pc(x.ven,x.n)),borderColor:PAL[2],backgroundColor:PAL[2],yAxisID:"y1",tension:.3}],
+    {scales:{y:{beginAtZero:true},y1:{position:"right",beginAtZero:true,grid:{drawOnChartArea:false},ticks:{callback:v=>v+"%"}}}});
+  // Calidad de captura por mes
+  const q=[[x=>x.t,"% sin tipificación",PAL[0]],[x=>x.m,"% sin matrícula",PAL[1]],...(AT?[]:[[x=>x.l,"% sin etiquetas",PAL[2]]])];
+  mk("y3","line",lab,q.map(([f,l,c])=>({label:l,data:st.map(x=>pc(f(x),x.n)),borderColor:c,backgroundColor:c,tension:.3})),{scales:{y:{beginAtZero:true,ticks:{callback:v=>v+"%"}}}});
+  // Primera respuesta (mediana) por mes
+  mk("y4","line",lab,[{label:"1.ª respuesta (min, mediana)",data:st.map(x=>+(x.pr/60).toFixed(2)),borderColor:PAL[3],backgroundColor:PAL[3]+"26",fill:true,tension:.3}],{plugins:{legend:{display:false}},scales:{y:{beginAtZero:true}}});
+  // Chats por supervisor y mes (apilado)
+  const sc=cnt(L,r=>r[0]).map(x=>x[0]),top=sc.slice(0,7),sets=top.map((x,i)=>({label:sh(x),data:M.map(l=>l.filter(r=>r[0]===x).length),backgroundColor:PAL[i%8]}));
+  if(sc.length>7)sets.push({label:"Otros",data:M.map(l=>l.filter(r=>!top.includes(r[0])).length),backgroundColor:"#9aa3b2"});
+  mk("y5","bar",lab,sets,{scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}});
+  // Mezcla de resultados por mes (100 %)
+  const rt=cnt(L,r=>r[12]).map(x=>x[0]),tr=rt.slice(0,6),rs=tr.map((x,i)=>({label:x,data:M.map(l=>pc(l.filter(r=>r[12]===x).length,l.length)),backgroundColor:PAL[i%8]}));
+  if(rt.length>6)rs.push({label:"Otros",data:M.map(l=>pc(l.filter(r=>!tr.includes(r[12])).length,l.length)),backgroundColor:"#9aa3b2"});
+  mk("y6","bar",lab,rs,{scales:{x:{stacked:true},y:{stacked:true,max:100,ticks:{callback:v=>v+"%"}}}});
+  // Día de la semana y hora
+  const dw=DOW.map(()=>[0,0]),hr=Array.from({length:24},()=>[0,0]),hm=DOW.map(()=>Array(24).fill(0));let conHora=0;
+  for(const r of L){if(r[25]>=0){dw[r[25]][0]++;if(r[14])dw[r[25]][1]++}if(r[24]>=0&&r[25]>=0){hr[r[24]][0]++;hm[r[25]][r[24]]++;conHora++}}
+  mk("y7","bar",DOW,[{label:"Chats",data:dw.map(x=>x[0]),backgroundColor:PAL[0]},{label:"Con venta",data:dw.map(x=>x[1]),backgroundColor:PAL[1]}]);
+  $("y8").closest(".cd").hidden=!conHora;$("yh-s").hidden=!conHora;
+  if(conHora){
+    mk("y8","bar",hr.map((_,i)=>i+" h"),[{label:"Chats",data:hr.map(x=>x[0]),backgroundColor:PAL[7]}],{plugins:{legend:{display:false}}});
+    const h0=hr.findIndex(x=>x[0]),h1=23-[...hr].reverse().findIndex(x=>x[0]),hs=Array.from({length:h1-h0+1},(_,i)=>h0+i),mxh=Math.max(1,...hm.flat());
+    $("yhm").innerHTML=`<table class="hm"><thead><tr><th>Día</th>${hs.map(h=>`<th class="n">${h}</th>`).join("")}</tr></thead><tbody>${DOW.map((d,i)=>`<tr><td style="text-align:left">${d}</td>${hs.map(h=>{const v=hm[i][h];return `<td style="background:color-mix(in srgb,var(--c1) ${Math.round(v/mxh*70)}%,transparent)">${v||"–"}</td>`}).join("")}</tr>`).join("")}</tbody></table>`;
+  }
+  // Top 10 agentes por ventas
+  const ag=cnt(L.filter(r=>r[14]),r=>r[1]).slice(0,10);
+  mk("y9","bar",ag.map(x=>x[0]),[{label:"Ventas",data:ag.map(x=>x[1]),backgroundColor:PAL[5]}],{indexAxis:"y",plugins:{legend:{display:false}}});
+}
+const SS={tsup:[1,-1],tag:[1,-1],tmes:[-1,1]};
 const COLS=["Chats","Cerrados","Con venta","% venta","Sin tipif.","Sin matrícula","Sin etiquetas","Msj. contacto","Msj. agente","1.ª resp. (mediana)"];
 const vc=i=>!(ds==="atom"&&(i===6||i===7||i===8));
 const cell=(i,v)=>(i===7||i===8)&&!HM?"–":i===3?v.toFixed(1)+"%":i===7||i===8?v.toFixed(1):i===9?fmt(v):v;
@@ -87,8 +158,12 @@ function an(L){
   const s=stats(L),n=s.n,p=x=>n?(x/n*100).toFixed(1)+"%":"–",sc=L.filter(r=>r[15]>=0);
   const K=[[n,"Chats"],[s.cer+" · "+p(s.cer),"Cerrados"],[s.ven+" · "+p(s.ven),"Con venta"],[p(n-s.t),"Con tipificación"],[p(n-s.m),"Con matrícula"],...(ds==="atom"?[]:[[p(n-s.l),"Con etiquetas"]]),...(ds==="atom"?[]:[[HM?s.mc.toFixed(1)+" / "+s.ma.toFixed(1):"n/d","Msj. contacto / agente (prom.)"]]),[fmt(s.pr),"1.ª respuesta (mediana)"],[fmt(s.ta),"Tiempo de atención (mediana)"],...(ds==="atom"?[]:[[sc.length?(sc.reduce((a,r)=>a+r[15],0)/sc.length).toFixed(0)+" · "+sc.length+" chats":"–","Score promedio"]])];
   document.getElementById("kp").innerHTML=K.map(k=>`<div><b>${k[0]}</b><span>${k[1]}</span></div>`).join("");
-  const dy=[...new Set(L.map(r=>+r[4]))].sort((a,b)=>a-b);
-  mk("a1","bar",dy.map(d=>"Día "+d),[{label:"Chats",data:dy.map(d=>L.filter(r=>+r[4]===d).length),backgroundColor:PAL[0]},{label:"Con venta",data:dy.map(d=>L.filter(r=>+r[4]===d&&r[14]).length),backgroundColor:PAL[1]}]);
+  const hi=tab==="historico";
+  document.getElementById("hy").hidden=!hi;document.getElementById("dh").hidden=!hi;if(hi)anualHist(L);
+  document.getElementById("a1h").textContent=hi?"Chats por mes":"Chats por día";
+  const dy=hi?[...new Set(L.map(r=>r[22]))].sort(cmp):[...new Set(L.map(r=>+r[4]))].sort((a,b)=>a-b);
+  const kd=hi?(r,d)=>r[22]===d:(r,d)=>+r[4]===d;
+  mk("a1","bar",dy.map(d=>hi?d.slice(3):"Día "+d),[{label:"Chats",data:dy.map(d=>L.filter(r=>kd(r,d)).length),backgroundColor:PAL[0]},{label:"Con venta",data:dy.map(d=>L.filter(r=>kd(r,d)&&r[14]).length),backgroundColor:PAL[1]}]);
   const hb=(id,A,c)=>mk(id,"bar",A.map(x=>x[0]),[{data:A.map(x=>x[1]),backgroundColor:c}],{indexAxis:"y",plugins:{legend:{display:false}}});
   hb("a2",cnt(L,r=>r[12]),PAL[0]);hb("a3",cnt(L,r=>r[13]),PAL[2]);
   const cn=cnt(L,r=>r[2]);mk("a4","doughnut",cn.map(x=>x[0]),[{data:cn.map(x=>x[1]),backgroundColor:PAL,borderWidth:0}]);
@@ -98,25 +173,57 @@ function an(L){
   hb("a7",PML.slice(0,12).map(x=>[x.t.length>48?x.t.slice(0,47)+"…":x.t,x.n]),PAL[5]);
   const nm=ds==="atom"?"Primer mensaje":"Primer mensaje (V2)";
   document.getElementById("pmh").textContent=nm+" · top 12";document.getElementById("pmt").textContent=nm;pmTable();
-  gt(L,r=>r[0],"tsup","Supervisor");gt(L,r=>r[1],"tag","Agente");wk(L);
+  gt(L,r=>r[0],"tsup","Supervisor");gt(L,r=>r[1],"tag","Agente");if(hi)gt(L,r=>r[22],"tmes","Mes");wk(L);
   const rs=cnt(L,r=>r[12]).map(x=>x[0]),ss=[...new Set(L.map(r=>r[0]))].sort(cmp),m={};
   for(const r of L){const k=r[12]+"|"+r[0];m[k]=(m[k]||0)+1}const mx=Math.max(1,...Object.values(m));
   document.getElementById("tpv").innerHTML=`<table class="hm"><thead><tr><th>Resultado</th>${ss.map(x=>`<th class="n">${esc(sh(x))}</th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${rs.map(a=>`<tr><td style="text-align:left">${esc(a)}</td>${ss.map(x=>{const v=m[a+"|"+x]||0;return `<td style="background:color-mix(in srgb,var(--c1) ${Math.round(v/mx*55)}%,transparent)">${v||""}</td>`}).join("")}<td><b>${L.filter(r=>r[12]===a).length}</b></td></tr>`).join("")}</tbody></table>`;
+}
+const HR={},HPROM={};let SRC="";
+const VER="20261202b";
+const cargaScript=src=>new Promise((ok,no)=>{const e=document.createElement("script");e.src=src;e.onload=ok;e.onerror=()=>no(new Error(src));document.head.appendChild(e)});
+/* Histórico: un archivo por matriz y mes (assets/hist/<matriz>_<AAAA-MM>.js), cargados al abrir la pestaña. */
+async function cargarHist(d){
+  const st=document.getElementById("hst");
+  if(typeof HIST_IDX==="undefined")await cargaScript("assets/hist/index.js?v="+VER);
+  const ix=HIST_IDX[d]||[];let n=0;
+  const pinta=()=>{st.textContent=`Cargando el histórico del año… ${n} de ${ix.length} meses`};pinta();
+  await Promise.all(ix.map(x=>HIST[d][x.m]?(n++,pinta()):cargaScript(`assets/hist/${d}_${x.m}.js?v=${VER}`).then(()=>{n++;pinta()})));
+  const out=[];
+  for(const x of ix){const mm=+x.m.slice(5);for(const r of HIST[d][x.m]||[]){
+    const f=/(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\D+(\d{1,2}):\d{2})?/.exec(r[10]||""),mo=f?+f[2]:mm,z=n=>String(n).padStart(2,"0");
+    r[22]=z(mo)+" "+MESES[mo-1];
+    if(f){r[23]=f[3]+"-"+z(mo)+"-"+z(+f[1]);r[24]=f[4]!=null?+f[4]:-1;r[25]=(new Date(+f[3],mo-1,+f[1]).getDay()+6)%7}else{r[23]="";r[24]=-1;r[25]=-1}
+    out.push(r)}}
+  HR[d]=out;
+}
+const histScoped=d=>(HR[d]||[]).filter(r=>vePor(r[0]));
+function poblarMesesHist(){
+  document.getElementById("wkm").innerHTML='<option value="todos">Todos los meses</option>'+[...new Set(R.map(MES_NUM))].sort((a,b)=>a-b).map(m=>`<option value="${m}">${MESES[m]}</option>`).join("");
 }
 function show(){
   if(!SESION)return;
   const h=location.hash.slice(1),perm=datasetsPermitidos();
   let nd=h.startsWith("atom")?"atom":"calixta";if(!perm.includes(nd))nd=perm[0];
-  tab=h.endsWith("analisis")?"analisis":"captura";
-  if(tab==="analisis"&&!ANALISIS_OK){PENDIENTE=nd+"-analisis";location.hash=nd+"-captura";abrirPw();return}
-  if(nd!==ds){ds=nd;R=scoped(ds);for(const k in ex)ex[k].clear();closed.clear();openSet.clear();allOpen=true;lim=100;document.getElementById("q").value="";bar()}
-  HM=R.some(r=>r[16]||r[17]);document.getElementById("lk8").hidden=ds==="atom";document.getElementById("wks").hidden=ds==="atom";document.getElementById("ca5").hidden=ds==="atom";document.getElementById("ca6").hidden=ds==="atom";
+  tab=h.endsWith("analisis")?"analisis":h.endsWith("historico")?"historico":"captura";
+  if((tab==="analisis"||tab==="historico")&&!ANALISIS_OK){PENDIENTE=nd+"-"+tab;location.hash=nd+"-captura";abrirPw();return}
   const $=i=>document.getElementById(i);
-  $("v1").hidden=tab!=="captura";$("v2").hidden=tab!=="analisis";
-  $("eb").textContent="Matriz "+(ds==="atom"?"Atom":"Calixta")+" · Control de calidad de captura";
-  $("t1").href="#"+ds+"-captura";$("t2").href="#"+ds+"-analisis";$("d1").href="#calixta-"+tab;$("d2").href="#atom-"+tab;
-  $("t1").toggleAttribute("aria-current",tab==="captura");$("t2").toggleAttribute("aria-current",tab==="analisis");
-  $("d1").toggleAttribute("aria-current",ds==="calixta");$("d2").toggleAttribute("aria-current",ds==="atom");
+  const cargando=tab==="historico"&&!HR[nd];
+  if(cargando&&!HPROM[nd]){HPROM[nd]=cargarHist(nd).then(()=>show()).catch(()=>{HPROM[nd]=null;$("hst").textContent="No se pudo cargar el histórico. Revisa tu conexión y vuelve a abrir esta pestaña."})}
+  if(!cargando){
+    const src=nd+":"+(tab==="historico"?"h":"n");
+    if(src!==SRC){SRC=src;ds=nd;R=tab==="historico"?histScoped(nd):scoped(nd);for(const k in ex)ex[k].clear();closed.clear();openSet.clear();allOpen=true;lim=100;$("q").value="";if(tab==="historico")poblarMesesHist();bar()}
+    HM=R.some(r=>r[16]||r[17]);
+  }
+  const dd=cargando?nd:ds;
+  $("lk8").hidden=dd==="atom";$("wks").hidden=dd==="atom";$("ca5").hidden=dd==="atom";$("ca6").hidden=dd==="atom";
+  $("tmes-s").hidden=tab!=="historico";$("wkm-l").hidden=tab!=="historico";
+  $("v1").hidden=tab!=="captura";$("v2").hidden=tab==="captura";
+  $("hst").hidden=!cargando;$("v2c").hidden=cargando;$("bar").hidden=cargando;
+  $("eb").textContent="Matriz "+(dd==="atom"?"Atom":"Calixta")+" · "+(tab==="historico"?"Histórico del año":"Control de calidad de captura");
+  $("t1").href="#"+dd+"-captura";$("t2").href="#"+dd+"-analisis";$("t3").href="#"+dd+"-historico";$("d1").href="#calixta-"+tab;$("d2").href="#atom-"+tab;
+  $("t1").toggleAttribute("aria-current",tab==="captura");$("t2").toggleAttribute("aria-current",tab==="analisis");$("t3").toggleAttribute("aria-current",tab==="historico");
+  $("d1").toggleAttribute("aria-current",dd==="calixta");$("d2").toggleAttribute("aria-current",dd==="atom");
+  if(cargando){$("ttl").textContent="Funnel prospección Upselling · Histórico";$("sub").textContent="";return}
   draw()}
 addEventListener("hashchange",show);
 const LKS={calixta:"https://utelvars.calixtachat.com/messenger/#!/",atom:"https://app.atomchat.io/conversations/"};const LK=()=>LKS[ds];
@@ -146,6 +253,26 @@ async function xo(){
   catch(e){alert("No se pudo cargar el dataset original.")}
   finally{b.disabled=false;b.textContent=tx}
 }
+async function xoHist(){
+  const b=document.getElementById("xo"),tx=b.textContent;
+  const labs=[...new Set(LAST.map(r=>r[22]))].sort(cmp),ix=HIST_IDX[ds]||[];
+  const meses=labs.map(l=>({l,k:HIST_ANIO+"-"+l.slice(0,2)})).filter(x=>ix.some(i=>i.m===x.k));
+  const filas=meses.reduce((a,x)=>a+ix.find(i=>i.m===x.k).orig,0);
+  if(!meses.length){alert("No hay meses para exportar con los filtros actuales.");return}
+  if(filas>40000&&!confirm(`Se exportarán ${filas.toLocaleString("es-MX")} filas de ${meses.length} meses. Puede tardar y pesar bastante. Si solo necesitas un mes, filtra por Mes antes de exportar. ¿Continuar?`))return;
+  b.disabled=true;
+  try{
+    const hojas=[];let n=0;
+    for(const x of meses){
+      b.textContent=`Preparando… ${++n} de ${meses.length}`;
+      if(!ORIGH[ds][x.k])await cargaScript(`assets/hist/orig_${ds}_${x.k}.js?v=${VER}`);
+      const O=ORIGH[ds][x.k];hojas.push([x.l.slice(3)+" "+HIST_ANIO,[O.h,...origFiltrado(O)]]);
+    }
+    await new Promise(r=>setTimeout(r,30));
+    await xl(hojas,"dataset_original_historico_"+ds+"_"+HIST_ANIO+".xlsx");
+  }catch(e){alert("No se pudo cargar el dataset original.")}
+  finally{b.disabled=false;b.textContent=tx}
+}
 const MESES=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"];
 const MES_ABR=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
 /* Mes en pantalla: el que más se repite en "Fecha de inicio" (dd/mm/aaaa). Si no hay datos, el mes actual. */
@@ -158,34 +285,71 @@ function mesDe(L){
   return{y,mo,nombre:MESES[mo],abr:MES_ABR[mo],ult:new Date(y,mo+1,0).getDate()};
 }
 let MES=mesDe([]);
-let WKS=[];
-function armarSemanas(){WKS=[["Semana 1","1–8"],["Semana 2","9–15"],["Semana 3","16–22"],["Semana 4","23–"+MES.ult]]}
+let WKS=[],SEM=[];
+/* Semanas de lunes a domingo contando desde el día 1 del mes: la primera semana empieza el día 1
+   (caiga en el día que caiga) y termina en el primer domingo; las siguientes van de lunes a domingo
+   y la última termina el último día del mes. Ej. si el 1 es martes: 1–6, 7–13, 14–20, 21–27, 28–31. */
+function semanasDelMes(y,mo){
+  const ult=new Date(y,mo+1,0).getDate(),out=[];let ini=1;
+  while(ini<=ult){
+    const dow=new Date(y,mo,ini).getDay(),aDom=dow===0?0:7-dow,fin=Math.min(ult,ini+aDom);
+    out.push({n:out.length+1,ini,fin});ini=fin+1;
+  }
+  return out;
+}
+const rango=s=>s.ini===s.fin?String(s.ini):s.ini+"–"+s.fin;
+const unir=a=>a.length<2?a.join(""):a.slice(0,-1).join(", ")+" y "+a[a.length-1];
+function armarSemanas(){SEM=semanasDelMes(MES.y,MES.mo);WKS=SEM.map(s=>["Semana "+s.n,rango(s)])}
 armarSemanas();
-const wkOf=d=>d<=8?0:d<=15?1:d<=22?2:3;
+const wkOf=d=>{const i=SEM.findIndex(s=>d>=s.ini&&d<=s.fin);return i<0?SEM.length-1:i};
 const WD={s:["Supervisor",0],a:["Agente",1],c:["Canal",2],e:["Estatus",3],r:["Área",5],x:["Resultado",12],z:["Razón de cierre",13]};
 let WKX=[];
+const SEMC={};
+const semDe=(mo)=>SEMC[mo]||(SEMC[mo]=semanasDelMes(HIST_ANIO,mo));
+const MES_NUM=r=>parseInt(r[22],10)-1;
 function wk(L){
   if(ds==="atom")return;
+  const hist=tab==="historico";
   const k1=document.getElementById("wk1").value;let k2=document.getElementById("wk2").value;if(k2===k1)k2="n";
-  const i1=WD[k1][1],i2=k2==="n"?-1:WD[k2][1],m=new Map();
-  for(const r of L){const w=wkOf(+r[4]),a=r[i1];if(!m.has(a))m.set(a,{w:[0,0,0,0],t:0,s:new Map()});const e=m.get(a);e.w[w]++;e.t++;
-    if(i2>=0){const b=r[i2];if(!e.s.has(b))e.s.set(b,{w:[0,0,0,0],t:0});const f=e.s.get(b);f.w[w]++;f.t++}}
+  const sel=hist?document.getElementById("wkm").value:"todos";
+  if(hist&&sel!=="todos")L=L.filter(r=>MES_NUM(r)===+sel);
+  // Columnas: una por semana (en histórico, las semanas de cada mes presente)
+  let cols=[];
+  if(hist){
+    const ms=[...new Set(L.map(MES_NUM))].sort((x,y)=>x-y);
+    for(const m of ms)for(const w of semDe(m))cols.push({k:m+"-"+(w.n-1),m,nom:"Semana "+w.n,rng:rango(w),w});
+  }else cols=SEM.map((w,i)=>({k:String(i),m:MES.mo,nom:"Semana "+w.n,rng:rango(w),w}));
+  const kix=new Map(cols.map((c,i)=>[c.k,i])),N=cols.length;
+  const colDe=r=>{if(!hist)return wkOf(+r[4]);const m=MES_NUM(r),i=semDe(m).findIndex(w=>+r[4]>=w.ini&&+r[4]<=w.fin);return kix.get(m+"-"+(i<0?semDe(m).length-1:i))};
+  const i1=WD[k1][1],i2=k2==="n"?-1:WD[k2][1],m=new Map(),z=()=>Array(N).fill(0);
+  for(const r of L){const w=colDe(r),a=r[i1];if(!m.has(a))m.set(a,{w:z(),t:0,s:new Map()});const e=m.get(a);e.w[w]++;e.t++;
+    if(i2>=0){const b=r[i2];if(!e.s.has(b))e.s.set(b,{w:z(),t:0});const f=e.s.get(b);f.w[w]++;f.t++}}
   const G=[...m].sort((a,b)=>cmp(a[0],b[0]));
   const all=[];for(const [,e] of G){if(i2>=0)for(const f of e.s.values())all.push(...f.w);else all.push(...e.w)}
-  const mx=Math.max(1,...all),tw=[0,0,0,0];
+  const mx=all.reduce((a,b)=>Math.max(a,b),1),tw=z();
   const sh=v=>v?`style="background:color-mix(in srgb,var(--c1) ${Math.round(v/mx*55)}%,transparent)"`:"";
   const cells=(w,t)=>w.map(v=>`<td class="n" ${sh(v)}>${v||"–"}</td>`).join("")+`<td class="n"><b>${t}</b></td>`;
-  let b="";WKX=[[WD[k1][0],i2>=0?WD[k2][0]:"",...WKS.map(x=>x[0]+" ("+x[1]+")"),"Total"]];
+  const nomX=c=>(hist?MES_ABR[c.m]+" · ":"")+c.nom+" ("+c.rng+")";
+  let b="";WKX=[[WD[k1][0],i2>=0?WD[k2][0]:"",...cols.map(nomX),"Total"]];
   for(const [a,e] of G){
     e.w.forEach((v,i)=>tw[i]+=v);
-    b+=`<tr class="${i2>=0?"s":"a"}" style="cursor:default"><td>${i2>=0?"":""}${esc(a)}</td>${cells(e.w,e.t)}</tr>`;
+    b+=`<tr class="${i2>=0?"s":"a"}" style="cursor:default"><td>${esc(a)}</td>${cells(e.w,e.t)}</tr>`;
     WKX.push([a,i2>=0?"(total)":"",...e.w,e.t]);
     if(i2>=0)for(const [c,f] of [...e.s].sort((x,y)=>y[1].t-x[1].t)){b+=`<tr class="a"><td>${esc(c)}</td>${cells(f.w,f.t)}</tr>`;WKX.push([a,c,...f.w,f.t])}
   }
   const T=tw.reduce((x,y)=>x+y,0);
   b+=`<tr class="t"><td>Suma total</td>${tw.map(v=>`<td class="n">${v}</td>`).join("")}<td class="n">${T}</td></tr>`;
   WKX.push(["Suma total","",...tw,T]);
-  document.getElementById("wkt").innerHTML=`<table><thead><tr><th>${WD[k1][0]}</th>${WKS.map(x=>`<th class="n">${x[0]}<small>${x[1]} ${MES.abr}</small></th>`).join("")}<th class="n">Total</th></tr></thead><tbody>${b}</tbody></table>`;
+  let head;
+  if(hist){
+    const gr=[];for(const c of cols){const g=gr[gr.length-1];if(g&&g.m===c.m)g.n++;else gr.push({m:c.m,n:1})}
+    head=`<tr><th rowspan="2">${WD[k1][0]}</th>${gr.map(g=>`<th class="n" colspan="${g.n}" style="text-align:center">${MESES[g.m]}</th>`).join("")}<th class="n" rowspan="2">Total</th></tr><tr>${cols.map(c=>`<th class="n">${c.nom}<small>${c.rng}</small></th>`).join("")}</tr>`;
+    document.getElementById("wkp").textContent="Cuenta de chats por semana de cada mes, de lunes a domingo y contando desde el día 1 (la primera y la última semana de cada mes pueden quedar incompletas). Usa el selector para ver un solo mes. Elige cómo agrupar las filas.";
+  }else{
+    head=`<tr><th>${WD[k1][0]}</th>${cols.map(c=>`<th class="n">${c.nom}<small>${c.rng} ${MES.abr}</small></th>`).join("")}<th class="n">Total</th></tr>`;
+    document.getElementById("wkp").textContent=`Cuenta de chats por semana, de lunes a domingo y contando desde el día 1 de ${MES.nombre.toLowerCase()}: ${unir(SEM.map(rango))}. La primera y la última semana pueden quedar incompletas. Elige cómo agrupar las filas.`;
+  }
+  document.getElementById("wkt").innerHTML=`<table><thead>${head}</thead><tbody>${b}</tbody></table>`;
 }
 const YN=v=>v?"Sí":"";
 const AT=()=>ds==="atom";
@@ -202,15 +366,21 @@ function xd(){
   const A=[H,...DET.map(r=>{const o=[r[9],r[0],r[1],r[11],r[2],r[3],r[10],r[5],YN(r[6]),YN(r[7])];if(!AT())o.push(YN(r[8]));o.push(LK()+r[9]);return o})];
   xl([["Chats incompletos",A]],"chats_incompletos_"+ds+".xlsx",H.length-1);
 }
+function xaBtn(){
+  const b=document.getElementById("xa"),tx=b.textContent;b.disabled=true;b.textContent="Preparando…";
+  setTimeout(()=>{try{xa()}catch(e){alert("No se pudo generar el Excel: "+e.message)}finally{b.disabled=false;b.textContent=tx}},40);
+}
 function xa(){
+  const hi=tab==="historico";
   const idx=COLS.map((_,i)=>i).filter(vc);
   const f=v=>idx.map(i=>{const x=v[i];return i===9?fmt(x):i===3||i===7||i===8?+x.toFixed(1):x});
-  const g=(kf,lab)=>{const m=new Map();for(const r of LAST){const k=kf(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
-    return [[lab,...idx.map(i=>COLS[i])],...[...m].sort((a,b)=>cmp(a[0],b[0])).map(([k,l])=>[k,...f(row(stats(l)))]),["Suma total",...f(row(stats(LAST)))]]};
+  const g=(kf,lab,src=LAST)=>{const m=new Map();for(const r of src){const k=kf(r);if(!m.has(k))m.set(k,[]);m.get(k).push(r)}
+    return [[lab,...idx.map(i=>COLS[i])],...[...m].sort((a,b)=>cmp(a[0],b[0])).map(([k,l])=>[k,...f(row(stats(l)))]),["Suma total",...f(row(stats(src)))]]};
   const H=["Chat ID","Supervisor","Agente","Contacto","Canal","Estatus","Día","Fecha de inicio","Área","Resultado","Razón de cierre","Con venta","Score","Msj. contacto","Msj. agente","1.ª respuesta (seg)","Tiempo de atención (seg)","Etiquetas","Primer mensaje","Sin tipificación","Sin matrícula"];if(!AT())H.push("Sin etiquetas");H.push("Liga");
   const C=[H,...LAST.map(r=>{const o=[r[9],r[0],r[1],r[11],r[2],r[3],+r[4],r[10],r[5],r[12],r[13],YN(r[14]),r[15]<0?"":r[15],r[16],r[17],r[18],r[19],r[20],r[21],YN(r[6]),YN(r[7])];if(!AT())o.push(YN(r[8]));o.push(LK()+r[9]);return o})];
+  if(hi){C[0].splice(7,0,"Mes");for(let i=1;i<C.length;i++)C[i].splice(7,0,LAST[i-1][22])}
   const tot=LAST.length,M=[["Primer mensaje","Chats","% del total"],...pmCount(LAST).map(x=>[x.t,x.n,tot?+(x.n/tot*100).toFixed(1):0])];
-  xl([["Por supervisor",g(r=>r[0],"Supervisor")],["Por agente",g(r=>r[1],"Agente")],["Por canal",g(r=>r[2],"Canal")],["Por día",g(r=>+r[4],"Día")],["Por resultado",g(r=>r[12],"Resultado")],...(AT()?[]:[["Por semana",WKX]]),["Primer mensaje",M],["Todos los chats",C]],"analisis_funnel_upselling_"+ds+".xlsx");
+  xl([["Por supervisor",g(r=>r[0],"Supervisor")],["Por agente",g(r=>r[1],"Agente")],["Por canal",g(r=>r[2],"Canal")],...(hi?[["Por mes",g(r=>r[22],"Mes")],["Por fecha",g(r=>r[23]||"Sin fecha","Fecha")],["Por día de la semana",g(r=>r[25]>=0?(r[25]+1)+" "+DOW[r[25]]:"Sin fecha","Día de la semana")],["Por hora",g(r=>String(r[24]).padStart(2,"0")+" h","Hora",LAST.filter(r=>r[24]>=0))]]:[["Por día",g(r=>+r[4],"Día")]]),["Por resultado",g(r=>r[12],"Resultado")],...(AT()?[]:[["Por semana",WKX]]),["Primer mensaje",M],["Todos los chats",C]],hi?"historico_funnel_upselling_"+ds+"_"+HIST_ANIO+".xlsx":"analisis_funnel_upselling_"+ds+".xlsx");
 }
 let lim=100;
 function detail(rs){
@@ -227,13 +397,22 @@ function detail(rs){
 function draw(){
   if(!SESION)return;
   const rs=rows();LAST=rs;
+  const _t=document.getElementById("ttl"),sub=document.getElementById("sub");
+  if(tab==="historico"){
+    const ms=[...new Set(R.map(r=>r[22]))].sort(cmp);
+    if(_t)_t.textContent=`Funnel prospección Upselling · Histórico ${HIST_ANIO}`;
+    document.title=`Funnel Upselling · Histórico ${HIST_ANIO}`;
+    sub.textContent=`${rs.length} de ${R.length} chats · ${ms.length?ms[0].slice(3).toLowerCase()+" a "+ms[ms.length-1].slice(3).toLowerCase():"sin datos"} de ${HIST_ANIO}`;
+    an(rs);return;
+  }
   MES=mesDe(R);armarSemanas();
-  const _t=document.getElementById("ttl");if(_t)_t.textContent=`Funnel prospección Upselling · ${MES.nombre} ${MES.y}`;
-  const _w=document.getElementById("wkp");if(_w)_w.textContent=`Cuenta de chats por semana: 1–8, 9–15, 16–22 y 23–${MES.ult} de ${MES.nombre.toLowerCase()}. Elige cómo agrupar las filas.`;
+  if(_t)_t.textContent=`Funnel prospección Upselling · ${MES.nombre} ${MES.y}`;
   document.title=`Funnel Upselling · Calidad de captura · ${MES.nombre} ${MES.y}`;
-  document.getElementById("sub").textContent=`${rs.length} de ${R.length} chats · 1 al ${Math.max(0,...R.map(r=>+r[4]))} de ${MES.nombre.toLowerCase()} · toca un supervisor para contraer sus agentes`;
-  for(const p of P)document.getElementById(p.id).innerHTML=panel(p,rs);document.getElementById("p3").hidden=ds==="atom";
-  lim=100;detail(rs);if(tab==='captura')charts1(rs);else an(rs);
+  sub.textContent=R.length?`${rs.length} de ${R.length} chats · 1 al ${R.reduce((m,r)=>Math.max(m,+r[4]),0)} de ${MES.nombre.toLowerCase()} · toca un supervisor para contraer sus agentes`:`Aún no hay chats tuyos en ${MES.nombre.toLowerCase()} · consulta el Histórico del año`;
+  if(tab==="captura"){
+    for(const p of P)document.getElementById(p.id).innerHTML=panel(p,rs);document.getElementById("p3").hidden=ds==="atom";
+    lim=100;detail(rs);charts1(rs);
+  }else an(rs);
 }
 function all(){bar();draw()}
 document.addEventListener("toggle",e=>{const d=e.target;if(d.dataset&&d.dataset.k&&d.tagName==="DETAILS"){d.open?openSet.add(d.dataset.k):openSet.delete(d.dataset.k)}},true);
@@ -243,8 +422,8 @@ document.addEventListener("click",e=>{
   if(t.dataset.none){opts(t.dataset.none).forEach(x=>ex[t.dataset.none].add(x));all();return}
   if(t.id==="pmm"){pmLim+=100;pmTable();return}
   if(t.id==="xd"){xd();return}
-  if(t.id==="xo"){xo();return}
-  if(t.id==="xa"){xa();return}
+  if(t.id==="xo"){tab==="historico"?xoHist():xo();return}
+  if(t.id==="xa"){xaBtn();return}
   if(t.id==="mr"){lim+=100;detail(rows());return}
   if(t.id==="srt"){sortMode=sortMode==="alpha"?"desc":"alpha";all();return}
   if(t.id==="tg"){allOpen=!allOpen;closed.clear();if(!allOpen)for(const p of P)for(const r of R)closed.add(p.id+r[0]);all();return}
@@ -259,7 +438,7 @@ document.addEventListener("change",e=>{
 });
 document.getElementById("q").addEventListener("input",()=>{lim=100;detail(rows())});
 document.getElementById("pmq").addEventListener("input",()=>{pmLim=50;pmTable()});
-for(const id of ["wk1","wk2"])document.getElementById(id).addEventListener("change",()=>wk(LAST));
+for(const id of ["wk1","wk2","wkm"])document.getElementById(id).addEventListener("change",()=>wk(LAST));
 
 // ===== Inicio de sesión =====
 // Se entra con el usuario. La contraseña se pide al abrir "Análisis general".
@@ -278,7 +457,7 @@ function iniciar(restaurar){
   $i("who").textContent=SESION.nombre;
   $i("ses").hidden=false;
   $i("ov").hidden=true;
-  if(restaurar&&/-(captura|analisis)$/.test(location.hash)){bar();show()}
+  if(restaurar&&/-(captura|analisis|historico)$/.test(location.hash)){bar();show()}
   else{location.hash=ds+"-captura";bar();show()}
 }
 function lgError(t){
@@ -314,7 +493,7 @@ function pwBloqueo(){
   t();pwTimer=setInterval(t,500);return true;
 }
 function abrirPw(){
-  $i("pw-in").value="";$i("pw-err").textContent="";$i("pw-who").textContent=SESION.nombre.split(" ")[0];
+  $i("pw-t").textContent=/historico/.test(PENDIENTE||"")?"Histórico del año":"Análisis general";$i("pw-in").value="";$i("pw-err").textContent="";$i("pw-who").textContent=SESION.nombre.split(" ")[0];
   $i("pw-in").type="password";$i("pw-eye").setAttribute("aria-pressed","false");$i("pw-caps").hidden=true;
   $i("pw").hidden=false;pwBloqueo();setTimeout(()=>$i("pw-in").focus(),50);
 }

@@ -60,18 +60,15 @@ def hhmmss_a_seg(val):
 
 
 def min_a_seg(val):
-    s = limpiar(val).lower().replace("min", "").strip()
+    s = limpiar(val).lower().replace("min", "").replace(",", "").strip()
     try:
         return round(float(s) * 60)
     except ValueError:
         return 0
 
 
-def procesar_calixta(csv_path=CSV_CALIXTA, assets_dir=ASSETS_DIR):
-    """Procesa el CSV de Calixta y genera data.js y orig_calixta.js."""
-    df_cal = pd.read_csv(_buscar_csv(csv_path, "Calixta"), dtype=str)
-
-    # Filtrar filas válidas del área Upselling con chat_id
+def construir_filas_calixta(df_cal):
+    """Convierte un DataFrame de Calixta (solo área Upselling con chat_id) en las filas del tablero."""
     df_cal_val = df_cal[
         df_cal["chat_id"].notna()
         & (df_cal["chat_id"].str.strip() != "")
@@ -127,6 +124,14 @@ def procesar_calixta(csv_path=CSV_CALIXTA, assets_dir=ASSETS_DIR):
             etiq, primer_msj
         ])
 
+    return rows_calixta
+
+
+def procesar_calixta(csv_path=CSV_CALIXTA, assets_dir=ASSETS_DIR):
+    """Procesa el CSV de Calixta y genera data.js y orig_calixta.js."""
+    df_cal = pd.read_csv(_buscar_csv(csv_path, "Calixta"), dtype=str)
+    rows_calixta = construir_filas_calixta(df_cal)
+
     assets_dir = Path(assets_dir)
     assets_dir.mkdir(parents=True, exist_ok=True)
 
@@ -141,9 +146,49 @@ def procesar_calixta(csv_path=CSV_CALIXTA, assets_dir=ASSETS_DIR):
     return rows_calixta
 
 
-def procesar_atom(csv_path=CSV_ATOM, assets_dir=ASSETS_DIR):
-    """Procesa el CSV de Atom y genera data_atom.js y orig_atom.js."""
-    df_atom = pd.read_csv(_buscar_csv(csv_path, "Atom"), dtype=str)
+def _arreglar_mojibake(val):
+    """Corrige textos con acentos dañados (p. ej. 'CategorÃ­a' -> 'Categoría')."""
+    if not isinstance(val, str) or not any(c in val for c in "ÃÂðâ"):
+        return val
+    try:
+        crudo = bytearray()
+        for ch in val:
+            try:
+                crudo += ch.encode("cp1252")
+            except UnicodeEncodeError:
+                if ord(ch) < 256:
+                    crudo.append(ord(ch))
+                else:
+                    return val
+        return crudo.decode("utf-8")
+    except UnicodeDecodeError:
+        return val
+
+
+def normalizar_atom(df):
+    """Deja el DataFrame de Atom con las columnas que espera el tablero.
+
+    Algunos meses traen acentos dañados, la columna 'matricula' duplicada ('matricula.1')
+    o no traen 'Hora'; aquí se unifica todo sin tocar el CSV original.
+    """
+    df = df.copy()
+    df.columns = [_arreglar_mojibake(str(c)) for c in df.columns]
+    for col in df.columns:
+        if df[col].dtype == object or str(df[col].dtype).startswith("str"):
+            df[col] = df[col].map(_arreglar_mojibake)
+    if "matricula.1" in df.columns:
+        base = df["matricula"] if "matricula" in df.columns else pd.Series([None] * len(df), index=df.index)
+        vacio = base.isna() | (base.astype(str).str.strip() == "")
+        df["matricula"] = base.where(~vacio, df["matricula.1"])
+    for col in ("Hora", "Categoría de atencion"):
+        if col not in df.columns:
+            df[col] = ""
+    return df
+
+
+def construir_filas_atom(df_atom):
+    """Convierte un DataFrame de Atom en las filas del tablero."""
+    df_atom = normalizar_atom(df_atom)
     df_atom_val = df_atom[df_atom["URL"].notna() & (df_atom["URL"].str.strip() != "")].copy()
 
     rows_atom = []
@@ -159,7 +204,7 @@ def procesar_atom(csv_path=CSV_ATOM, assets_dir=ASSETS_DIR):
         mat = limpiar(r.get("matricula"))
 
         sin_tipif = 1 if tipif in ("", "Sistema", "No tipificado") else 0
-        sin_mat = 1 if not mat else 0
+        sin_mat = 1 if (not mat or mat.lower() in ("vacio", "vacío")) else 0
         sin_etiq = 0  # Atom no usa etiquetas en el tablero
 
         url = limpiar(r.get("URL"))
@@ -190,6 +235,15 @@ def procesar_atom(csv_path=CSV_ATOM, assets_dir=ASSETS_DIR):
             con_venta, -1, 0, 0, p_resp, t_aten,
             "", pm_clean
         ])
+
+    return rows_atom
+
+
+def procesar_atom(csv_path=CSV_ATOM, assets_dir=ASSETS_DIR):
+    """Procesa el CSV de Atom y genera data_atom.js y orig_atom.js."""
+    df_atom = pd.read_csv(_buscar_csv(csv_path, "Atom"), dtype=str)
+    rows_atom = construir_filas_atom(df_atom)
+    df_atom_val = df_atom[df_atom["URL"].notna() & (df_atom["URL"].str.strip() != "")].copy()
 
     assets_dir = Path(assets_dir)
     assets_dir.mkdir(parents=True, exist_ok=True)

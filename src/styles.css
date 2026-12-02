@@ -175,3 +175,9 @@ tr.t td{font-weight:800;border-top:2px solid var(--ink);border-bottom:0;backgrou
 .upd{display:inline-flex;align-items:center;gap:8px;font-size:12.5px;font-weight:600;opacity:.95!important;margin-top:10px!important;padding:4px 12px 4px 10px;border-radius:999px;background:rgba(255,255,255,.14)}
 .upd::before{content:"";width:8px;height:8px;border-radius:50%;background:#4ade80;box-shadow:0 0 0 3px rgba(74,222,128,.25)}
 .upd.old::before{background:#fbbf24;box-shadow:0 0 0 3px rgba(251,191,36,.25)}
+
+/* Histórico: resumen del año */
+.sh{margin:0;padding:26px clamp(16px,3vw,36px) 0;font-size:19px;font-weight:800;letter-spacing:-.01em}
+.shp{margin:4px 0 0;padding:0 clamp(16px,3vw,36px);color:var(--mut);font-size:13px}
+.cd.wide{grid-column:1/-1}.cv.tall{height:360px}
+.kp b .up,.kp b.up{color:#0a8f5a}.kp b .dn,.kp b.dn{color:#d6453d}

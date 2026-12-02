@@ -13,6 +13,7 @@ medios_escritos_gestion_escolar/
 ├── crear_usuario.html          # Herramienta para generar usuarios nuevos desde el navegador
 ├── src/                        # Código fuente (Python + Frontend)
 │   ├── update_data.py          # Script ETL para procesar CSV hacia assets/*.js
+│   ├── update_historico.py     # ETL del histórico del año (assets/hist/*.js)
 │   ├── app.js                  # Lógica de filtros, tablas, gráficas, exportación Excel y login
 │   ├── auth.js                 # Verificación de contraseñas (SHA-256) y bloqueo por intentos
 │   ├── usuarios.js             # Lista de usuarios (contraseñas guardadas como hash con sal)
@@ -23,6 +24,7 @@ medios_escritos_gestion_escolar/
 │   ├── data_atom.js
 │   ├── orig_calixta.js
 │   ├── orig_atom.js
+│   ├── hist/                   # Histórico del año: un archivo por matriz y mes
 │   └── raw/                    # Archivos CSV crudos descargados (ignorados en Git)
 │       ├── Funnel Prospección Upselling <Mes> <Año> - Matriz Calixta.csv
 │       └── Funnel Prospección Upselling <Mes> <Año> - Matriz Atom.csv
@@ -74,6 +76,29 @@ El nombre del supervisor (`--sup`) debe coincidir exactamente con el de los dato
    python src/update_data.py
    ```
    Esto regenerará automáticamente `assets/data.js`, `assets/orig_calixta.js`, `assets/data_atom.js` y `assets/orig_atom.js`.
+
+## Semanas de Interacciones por semana
+
+Las semanas van de **lunes a domingo contando desde el día 1 del mes**: la primera semana empieza el día 1 (caiga en el día que caiga) y termina en el primer domingo; las demás van de lunes a domingo y la última termina el último día del mes. Ejemplo (diciembre 2026, el 1 cae en martes): 1–6, 7–13, 14–20, 21–27 y 28–31. Un mes puede tener 5 o 6 semanas. La función es `semanasDelMes(año, mes)` en `src/app.js`.
+
+## Histórico del año
+
+La pestaña **Histórico del año** (pide la misma contraseña que Análisis general) repite todo el Análisis general con los meses del año juntos, más el filtro **Mes**, una gráfica y una tabla **Por mes**, y la tabla de semanas de cada mes. Exporta el análisis y el dataset original (solo de los meses visibles) a Excel.
+
+**Resumen del año:** al inicio del Histórico hay indicadores anuales (chats, ventas y conversión, promedio por mes, mejor mes, variación contra el mes anterior, día con más chats, agentes, 1.ª respuesta), la gráfica general de todas las interacciones del año por día (con promedio móvil de 7 días y ventas) y gráficas por mes (chats y % de venta, calidad de captura, 1.ª respuesta, chats por supervisor, mezcla de resultados), por día de la semana, por hora, top 10 de agentes por ventas y un mapa de calor día × hora. Todo respeta los filtros y el alcance de cada usuario. El Excel agrega las hojas *Por fecha*, *Por día de la semana* y *Por hora*.
+
+**Quién ve qué:** igual que en el resto del tablero. Cada supervisor ve solo sus chats, las coordinadoras ven los de sus supervisores y `admin` ve todo (incluidos chats sin supervisor). El acceso a cada matriz depende de tener chats en el mes actual **o** en el histórico (`HIST_SUPS` en `assets/hist/index.js`). Los nombres de supervisor del histórico se igualan a los de `src/usuarios.js` aunque vengan con las palabras en otro orden (p. ej. `ARACELI VAZQUEZ DELGADO`).
+
+Para generar o actualizar los datos:
+
+```bash
+# 1. Pon los CSV mensuales (Calixta y Atom) en assets/raw_historico/
+python src/update_historico.py                       # o: --origen /otra/carpeta
+```
+
+El mes de cada archivo se detecta por las fechas de los chats. Genera `assets/hist/<matriz>_<AAAA-MM>.js` (datos), `assets/hist/orig_<matriz>_<AAAA-MM>.js` (dataset original, solo se descarga al exportar) y `assets/hist/index.js`.
+
+> Los `chat_id` de Calixta **no son únicos entre meses** (el mismo número puede ser otro chat), por eso el histórico no deduplica por ese campo.
 
 ## Ejecutar pruebas
 
