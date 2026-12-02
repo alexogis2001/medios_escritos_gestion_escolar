@@ -10,6 +10,7 @@ import zipfile
 import numpy as np
 import pandas as pd
 import requests
+from pandas.errors import EmptyDataError
 
 # ==========================================
 # 1. CONFIGURACIÓN Y CREDENCIALES
