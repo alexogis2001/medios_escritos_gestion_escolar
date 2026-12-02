@@ -117,11 +117,24 @@ def zip_bytes_a_dataframe(contenido_bytes, dtype_map=None):
             )
             for idx, nombre_csv in enumerate(nombres_csv):
                 raw_csv = zip_ref.read(nombre_csv)
-                df_parte = pd.read_csv(
-                    io.BytesIO(raw_csv),
-                    dtype=dtype_map,
-                    encoding="utf-8-sig",
-                )
+                if not raw_csv.strip():
+                    print(
+                        f"  - Parte {idx + 1}/{len(nombres_csv)} vacía (0 bytes), omitiendo..."
+                    )
+                    continue
+
+                try:
+                    df_parte = pd.read_csv(
+                        io.BytesIO(raw_csv),
+                        dtype=dtype_map,
+                        encoding="utf-8-sig",
+                    )
+                except EmptyDataError:
+                    print(
+                        f"  - Parte {idx + 1}/{len(nombres_csv)} sin datos, omitiendo..."
+                    )
+                    continue
+
                 if not df_parte.empty:
                     primera_col = df_parte.columns[0]
                     df_parte = df_parte[
@@ -132,12 +145,16 @@ def zip_bytes_a_dataframe(contenido_bytes, dtype_map=None):
                     f"  - Parte {idx + 1}/{len(nombres_csv)} cargada en memoria ({len(df_parte):,} filas)"
                 )
     else:
-        df_parte = pd.read_csv(
-            io.BytesIO(contenido_bytes),
-            dtype=dtype_map,
-            encoding="utf-8-sig",
-        )
-        dataframes.append(df_parte)
+        if contenido_bytes.strip():
+            try:
+                df_parte = pd.read_csv(
+                    io.BytesIO(contenido_bytes),
+                    dtype=dtype_map,
+                    encoding="utf-8-sig",
+                )
+                dataframes.append(df_parte)
+            except EmptyDataError:
+                print("  - Archivo CSV sin datos, omitiendo...")
 
     if not dataframes:
         return pd.DataFrame()
@@ -211,23 +228,6 @@ def descargar_reporte_en_memoria(
 
 def procesar_primer_mensaje_en_memoria(df_respaldo):
     """Equivalente a Calixta_Clean_Data_1 sin guardar CSV intermedio."""
-    df = df_respaldo.copy()
-    if "CHAT_ID" in df.columns:
-        df = df[df["CHAT_ID"] != "CHAT_ID"].copy()
-
-    df_primer = df.drop_duplicates(subset=["CHAT_ID"], keep="first").copy()
-    df_primer[""] = ""
-    df_primer[" "] = ""
-
-    fechas = pd.to_datetime(
-        df_primer["Fecha"], format="%d/%m/%Y %H:%M:%S", errors="coerce"
-    )
-    df_primer["Dia"] = fechas.dt.day.astype("Int64").astype(str)
-    df_primer.loc[df_primer["Dia"] == "<NA>", "Dia"] = ""
-
-    df_primer["Primer Mensaje"] = 1
-    df_primer["Primer Mensaje V2"] = df_primer["Mensaje"]
-
     columnas_primer = [
         "Canal",
         "Chat",
@@ -246,6 +246,27 @@ def procesar_primer_mensaje_en_memoria(df_respaldo):
         "Primer Mensaje",
         "Primer Mensaje V2",
     ]
+
+    if df_respaldo.empty:
+        return pd.DataFrame(columns=columnas_primer)
+
+    df = df_respaldo.copy()
+    if "CHAT_ID" in df.columns:
+        df = df[df["CHAT_ID"] != "CHAT_ID"].copy()
+
+    df_primer = df.drop_duplicates(subset=["CHAT_ID"], keep="first").copy()
+    df_primer[""] = ""
+    df_primer[" "] = ""
+
+    fechas = pd.to_datetime(
+        df_primer["Fecha"], format="%d/%m/%Y %H:%M:%S", errors="coerce"
+    )
+    df_primer["Dia"] = fechas.dt.day.astype("Int64").astype(str)
+    df_primer.loc[df_primer["Dia"] == "<NA>", "Dia"] = ""
+
+    df_primer["Primer Mensaje"] = 1
+    df_primer["Primer Mensaje V2"] = df_primer["Mensaje"]
+
     return df_primer[columnas_primer].copy()
 
 
